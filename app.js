@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=2";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -467,8 +467,9 @@ async function pushState() {
 const b64ToBytes = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
 async function enablePush() {
   if (!pushSupported()) { toast("이 브라우저는 알림을 지원하지 않아요. Safari에서 Dock에 추가해 쓰세요."); return false; }
+  if (!swReg) { try { swReg = await navigator.serviceWorker.register("./sw.js"); } catch (e) { console.warn(e); } }
   const perm = await Notification.requestPermission();
-  if (perm !== "granted") { toast("알림이 허용되지 않았어요. 시스템 설정 → 알림에서 바꿀 수 있어요."); return false; }
+  if (perm !== "granted") { toast("허용되지 않았어요. 메뉴 막대 Duet → 설정 → 웹사이트 → 알림에서 허용해 주세요."); return false; }
   if (S.api.demo) { toast("데모 모드라 실제 알림은 서버 연결 뒤에 와요"); return true; }
   try {
     swReg = swReg || (await navigator.serviceWorker.ready);
@@ -553,9 +554,12 @@ async function settings() {
   } });
 
   const st = await pushState();
-  const pushLabel = { on: "이 Mac에서 받는 중", off: "꺼져 있음", denied: "시스템에서 차단됨", unsupported: "지원 안 됨 (Safari 웹 앱 필요)" }[st];
+  const pushLabel = { on: "이 Mac에서 받는 중", off: "꺼져 있음", denied: "허용 필요", unsupported: "지원 안 됨 (Safari 웹 앱 필요)" }[st];
+  // 'denied'로 보여도 Safari 웹 앱에서는 다시 요청하면 허용 창이 뜨는 경우가 있어 버튼을 항상 둡니다.
   const pushBtn = st === "on" ? h("button", { class: "btn", text: "끄기", onclick: async () => { await disablePush(); el.modal.close(); refreshNotifyBanner(); } })
-    : st === "off" ? h("button", { class: "btn primary", text: "켜기", onclick: async () => { if (await enablePush()) { el.modal.close(); refreshNotifyBanner(); } } }) : null;
+    : st !== "unsupported" ? h("button", { class: "btn primary", text: "켜기", onclick: async () => { if (await enablePush()) { el.modal.close(); refreshNotifyBanner(); } } }) : null;
+  const diag = h("div", { class: "small muted", style: "margin-top:4px",
+    text: `진단: 권한 ${"Notification" in window ? Notification.permission : "없음"} · 서비스워커 ${swReg ? "등록됨" : "없음"} · 푸시 ${"PushManager" in window ? "지원" : "미지원"}` });
 
   const pw = h("input", { class: "field", type: "password", placeholder: "새 비밀번호 (8자 이상)", autocomplete: "new-password" });
   const pwBtn = h("button", { class: "btn", text: "변경", onclick: async () => {
@@ -569,7 +573,7 @@ async function settings() {
       h("div", { class: "row-between", style: "justify-content:flex-end" }, saveBtn)),
     h("div", { class: "divider" }),
     h("div", { class: "group" }, h("div", { class: "group-title", text: "알림" }),
-      h("div", { class: "row-between" }, h("span", { text: `새 메시지 알림 · ${pushLabel}` }), pushBtn)),
+      h("div", { class: "row-between" }, h("span", { text: `새 메시지 알림 · ${pushLabel}` }), pushBtn), diag),
     h("div", { class: "divider" }),
     h("div", { class: "group" }, h("div", { class: "group-title", text: "계정" }),
       h("div", { class: "kv" }, h("span", { text: "아이디" }), h("span", { text: me.email })),
