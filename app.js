@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=4";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -439,8 +439,10 @@ function updateBadge() {
   document.title = n ? `(${n}) ${APP_NAME}` : APP_NAME;
   try { n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch {}
 }
-function onFocusChange() {
-  const on = document.visibilityState === "visible" && document.hasFocus();
+function onFocusChange(e) {
+  // blur 순간에는 Safari가 아직 hasFocus()를 true로 줄 수 있어서 이벤트 종류로 판단합니다.
+  const on = e?.type === "blur" ? false : e?.type === "focus" ? document.visibilityState === "visible"
+    : document.visibilityState === "visible" && document.hasFocus();
   S.api?.setFocus?.(on).catch?.(() => {});
   if (on) { markRead(); renderThreads(); }
 }
