@@ -54,10 +54,12 @@ export async function supabaseBackend() {
       });
   }
 
+  Object.defineProperties(api, {
+    me: { get: () => me },
+    friend: { get: () => friend },
+  });
   Object.assign(api, {
     demo: false,
-    get me() { return me; },
-    get friend() { return friend; },
 
     async start() {
       const { data } = await sb.auth.getSession();
@@ -237,10 +239,12 @@ export function demoBackend() {
     setTimeout(() => add(M(threadId, "fr", replies[nid % replies.length], now())), 3200);
   };
 
+  Object.defineProperties(api, {
+    me: { get: () => me },
+    friend: { get: () => friend },
+  });
   Object.assign(api, {
     demo: true,
-    get me() { return me; },
-    get friend() { return friend; },
     async start() { api.emit("auth", null); },
     async login() { setTimeout(() => { api.emit("auth", me); api.emit("presence", true); api.emit("connected", true); }, 150); },
     async logout() { api.emit("auth", null); },
