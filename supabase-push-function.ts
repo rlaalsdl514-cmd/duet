@@ -47,19 +47,27 @@ Deno.serve(async (req) => {
   const [{ data: sender }, { data: allSubs }, { data: people }] = await Promise.all([
     sb.from("profiles").select("nickname").eq("id", m.sender).single(),
     sb.from("push_subscriptions").select("*").neq("user_id", m.sender),
-    sb.from("profiles").select("id, focused_at").neq("id", m.sender),
+    sb.from("profiles").select("id, focused_at, notify_preview").neq("id", m.sender),
   ]);
   // 받는 사람이 지금 앱 창을 보고 있으면(90초 이내 포커스) 알림을 보내지 않습니다.
   const busy = new Set((people ?? []).filter((p) => p.focused_at && Date.now() - Date.parse(p.focused_at) < 90_000).map((p) => p.id));
   const subs = (allSubs ?? []).filter((x) => !busy.has(x.user_id));
 
   const body = m.kind === "image" ? "사진을 보냈어요" : m.kind === "file" ? `파일: ${m.file_name ?? ""}` : String(m.body ?? "").slice(0, 160);
-  const payload = JSON.stringify({ title: sender?.nickname || "Duet", body, thread: m.thread_id });
+  const name = sender?.nickname || "Duet";
+  // 받는 사람이 고른 알림 표시 방식: full(이름+내용) · name(이름만) · none(새 메시지만)
+  const pref = new Map((people ?? []).map((p) => [p.id, p.notify_preview ?? "full"]));
+  const payloadFor = (uid: string) => {
+    const mode = pref.get(uid) ?? "full";
+    if (mode === "none") return JSON.stringify({ title: "Duet", body: "새 메시지가 도착했어요", thread: m.thread_id });
+    if (mode === "name") return JSON.stringify({ title: name, body: "새 메시지를 보냈어요", thread: m.thread_id });
+    return JSON.stringify({ title: name, body, thread: m.thread_id });
+  };
 
   let sent = 0;
   await Promise.all(subs.map(async (x) => {
     try {
-      await webpush.sendNotification({ endpoint: x.endpoint, keys: { p256dh: x.p256dh, auth: x.auth } }, payload, { TTL: 60 * 60 * 24 });
+      await webpush.sendNotification({ endpoint: x.endpoint, keys: { p256dh: x.p256dh, auth: x.auth } }, payloadFor(x.user_id), { TTL: 60 * 60 * 24 });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;

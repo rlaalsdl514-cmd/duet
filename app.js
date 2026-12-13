@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=3";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -496,8 +496,11 @@ el.notifyBanner.onclick = async () => { await enablePush(); refreshNotifyBanner(
 async function localNotify(m) {
   if (document.hasFocus() || !("Notification" in window) || Notification.permission !== "granted") return;
   if ((await pushState()) === "on" && !S.api.demo) return; // 푸시가 대신 알려 줌
-  const body = m.kind === "image" ? "사진을 보냈어요" : m.kind === "file" ? `파일: ${m.file_name}` : m.body;
-  try { const n = new Notification(nick(S.api.friend), { body: body.slice(0, 160), tag: "duet-" + m.thread_id }); n.onclick = () => { window.focus(); openThread(m.thread_id); n.close(); }; } catch {}
+  const mode = S.api.me.notify_preview || "full";
+  const body = mode === "none" ? "새 메시지가 도착했어요" : mode === "name" ? "새 메시지를 보냈어요"
+    : m.kind === "image" ? "사진을 보냈어요" : m.kind === "file" ? `파일: ${m.file_name}` : m.body;
+  const title = mode === "none" ? APP_NAME : nick(S.api.friend);
+  try { const n = new Notification(title, { body: body.slice(0, 160), tag: "duet-" + m.thread_id }); n.onclick = () => { window.focus(); openThread(m.thread_id); n.close(); }; } catch {}
 }
 
 // ───────────────────────── 모달: 설정 · 프로필 ─────────────────────────
@@ -561,6 +564,18 @@ async function settings() {
   const diag = h("div", { class: "small muted", style: "margin-top:4px",
     text: `진단: 권한 ${"Notification" in window ? Notification.permission : "없음"} · 서비스워커 ${swReg ? "등록됨" : "없음"} · 푸시 ${"PushManager" in window ? "지원" : "미지원"}` });
 
+  const PREVIEWS = [["full", "이름과 내용"], ["name", "이름만"], ["none", "내용 숨김"]];
+  const fname = nick(S.api.friend) || "친구";
+  const sample = { full: `${fname} — 오늘 저녁에 시간 돼?`, name: `${fname} — 새 메시지를 보냈어요`, none: `${APP_NAME} — 새 메시지가 도착했어요` };
+  const previewHint = h("div", { class: "small muted" });
+  const showSample = (v) => (previewHint.textContent = `알림 미리보기 · ${sample[v]}`);
+  showSample(me.notify_preview || "full");
+  const previewSel = h("div", { class: "seg" }, ...PREVIEWS.map(([v, label]) =>
+    h("button", { type: "button", class: (me.notify_preview || "full") === v ? "on" : "", text: label, onclick: async (e) => {
+      qa("button", previewSel).forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); showSample(v);
+      try { await S.api.updateProfile({ notify_preview: v }); toast("알림 표시 방식을 바꿨어요"); } catch { toast("저장하지 못했어요"); }
+    } })));
+
   const pw = h("input", { class: "field", type: "password", placeholder: "새 비밀번호 (8자 이상)", autocomplete: "new-password" });
   const pwBtn = h("button", { class: "btn", text: "변경", onclick: async () => {
     if (pw.value.length < 8) return toast("8자 이상으로 정해 주세요");
@@ -573,7 +588,8 @@ async function settings() {
       h("div", { class: "row-between", style: "justify-content:flex-end" }, saveBtn)),
     h("div", { class: "divider" }),
     h("div", { class: "group" }, h("div", { class: "group-title", text: "알림" }),
-      h("div", { class: "row-between" }, h("span", { text: `새 메시지 알림 · ${pushLabel}` }), pushBtn), diag),
+      h("div", { class: "row-between" }, h("span", { text: `새 메시지 알림 · ${pushLabel}` }), pushBtn),
+      h("div", { class: "row-between" }, h("span", { class: "label", text: "알림에 보이는 내용" }), previewSel), previewHint, diag),
     h("div", { class: "divider" }),
     h("div", { class: "group" }, h("div", { class: "group-title", text: "계정" }),
       h("div", { class: "kv" }, h("span", { text: "아이디" }), h("span", { text: me.email })),

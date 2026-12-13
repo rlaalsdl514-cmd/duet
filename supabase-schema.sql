@@ -25,7 +25,8 @@ create table if not exists public.profiles (
   bio         text not null default '',
   avatar_path text,
   last_seen   timestamptz not null default now(),
-  focused_at  timestamptz,               -- 앱 창을 보고 있으면 최근 시각 (푸시 중복 방지)
+  focused_at  timestamptz,
+  notify_preview text not null default 'full' check (notify_preview in ('full', 'name', 'none')),               -- 앱 창을 보고 있으면 최근 시각 (푸시 중복 방지)
   updated_at  timestamptz not null default now()
 );
 alter table public.profiles enable row level security;
@@ -173,3 +174,7 @@ create policy "members upload files" on storage.objects for insert
 drop policy if exists "delete own files" on storage.objects;
 create policy "delete own files" on storage.objects for delete
   using (bucket_id = 'attachments' and public.is_member() and owner_id = auth.uid()::text);
+
+-- (기존 프로젝트에 추가할 때)
+alter table public.profiles add column if not exists notify_preview text not null default 'full'
+  check (notify_preview in ('full', 'name', 'none'));
