@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=7";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -174,9 +174,12 @@ el.scrim.onclick = () => drawer(false);
 // 휴대폰: 키보드가 올라오면 화면 높이를 키보드 위까지로 맞춰요
 if (window.visualViewport) {
   const vv = window.visualViewport;
+  // 키보드가 떠 있을 때만 높이를 줄이고, 평소에는 화면 전체를 써요.
   const fit = () => {
-    document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
-    el.app.classList.toggle("kb-open", window.innerHeight - vv.height > 120);
+    const kb = window.innerHeight - vv.height > 120;
+    if (kb) document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
+    else document.documentElement.style.removeProperty("--vvh");
+    el.app.classList.toggle("kb-open", kb);
     if (vv.offsetTop) window.scrollTo(0, 0);
   };
   vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();

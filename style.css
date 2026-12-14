@@ -291,8 +291,8 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 /* ───────────── 휴대폰 (iPhone) ───────────── */
 .menu-btn, .scrim { display: none; }
 @media (max-width: 760px) {
-  html, body { height: var(--vvh, 100dvh); }
-  .app { grid-template-columns: 1fr; height: var(--vvh, 100dvh); }
+  body { position: fixed; inset: 0; }
+  .app { grid-template-columns: 1fr; height: var(--vvh, 100%); }
   .sidebar {
     position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(300px, 84vw);
     transform: translateX(-104%); transition: transform .24s ease;
@@ -312,7 +312,7 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
   .msg-head { margin-left: -34px; }
   .msg-body { font-size: 16px; }
   .typing, .receipt { padding-left: 0; margin-left: 34px; }
-  .composer-wrap { padding: 4px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .composer-wrap { padding: 4px 10px max(8px, env(safe-area-inset-bottom)); }
   .app.kb-open .composer-wrap { padding-bottom: 8px; }
   .composer { border-radius: 20px; padding: 10px 10px 8px 14px; }
   .composer textarea, input.field, .login-card input, .thread-edit { font-size: 16px; } /* 16px 미만이면 iPhone이 화면을 확대해요 */
