@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=9";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -171,28 +171,33 @@ const drawer = (open) => el.app.classList.toggle("drawer-open", open);
 el.menuBtn.onclick = () => drawer(!el.app.classList.contains("drawer-open"));
 el.scrim.onclick = () => drawer(false);
 
-// 휴대폰: 키보드가 올라오면 화면 높이를 키보드 위까지로 맞춰요
-// (iPhone은 키보드가 떠도 innerHeight가 같이 줄어들 수 있어서, 지금까지 본 가장 큰 높이와 비교해요)
-if (window.visualViewport) {
+// 휴대폰: 키보드가 올라오면 화면 높이를 키보드 위까지로 맞춰요.
+// iPhone은 키보드가 뜨고 내려가는 신호가 들쭉날쭉해서, 입력 중에는 눈에 보이는 높이를
+// 매 순간 그대로 따라가고(입력창을 누른 뒤 잠깐은 매 프레임 확인), 입력이 끝나면 원래대로 돌려요.
+if (window.visualViewport && isTouch) {
   const vv = window.visualViewport;
-  let base = vv.height;
-  const fit = () => {
-    const stick = nearBottom();
-    base = Math.max(base, vv.height);
-    const kb = base - vv.height > 120;
-    const opened = kb && !el.app.classList.contains("kb-open");
-    if (kb) document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
+  let lastH = 0, pollUntil = 0;
+  const typing = () => document.activeElement === el.input || document.activeElement?.matches?.("input, textarea");
+  const apply = () => {
+    const on = typing();
+    const h = Math.round(vv.height);
+    if (on) document.documentElement.style.setProperty("--vvh", `${h}px`);
     else document.documentElement.style.removeProperty("--vvh");
-    el.app.classList.toggle("kb-open", kb);
+    el.app.classList.toggle("kb-open", on);
     if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
-    if (stick || opened) requestAnimationFrame(() => toBottom());
+    if (on && h !== lastH) toBottom();   // 높이가 바뀌면 최신 메시지가 보이게
+    lastH = on ? h : 0;
   };
-  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
-  window.addEventListener("orientationchange", () => { base = 0; setTimeout(fit, 300); });
-  // 입력창을 누르면 키보드 애니메이션이 끝난 뒤 한 번 더 맞춰요
-  el.input.addEventListener("focus", () => { toBottom(); setTimeout(() => { fit(); toBottom(); }, 350); });
-  el.input.addEventListener("blur", () => setTimeout(fit, 350));
-  fit();
+  const poll = (ms) => {
+    pollUntil = Date.now() + ms;
+    const tick = () => { apply(); if (Date.now() < pollUntil) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  };
+  vv.addEventListener("resize", apply);
+  vv.addEventListener("scroll", apply);
+  document.addEventListener("focusin", () => poll(1500));
+  document.addEventListener("focusout", () => poll(800));
+  window.addEventListener("orientationchange", () => poll(1000));
 }
 
 // 대화 메뉴
