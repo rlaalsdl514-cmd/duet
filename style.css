@@ -16,7 +16,6 @@
   --sage: #8fae8b;
   --danger: #e0806a;
   --sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif;
-  --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --col: 760px;
   --side-w: 264px;
 }
@@ -39,7 +38,7 @@ button { cursor: pointer; }
 .mark-lg { width: 46px; height: 32px; margin: 0 auto; }
 .mark-lg i { width: 32px; height: 32px; }
 .mark-lg i:last-child { left: 14px; border-width: 2.4px; }
-.app-name { font-family: var(--serif); font-weight: 400; letter-spacing: -.01em; }
+.app-name { font-weight: 650; letter-spacing: -.02em; }
 
 /* 버튼 공통 */
 .btn { white-space: nowrap; border: 0; border-radius: 10px; padding: 9px 14px; background: var(--surface-2); transition: background .15s, opacity .15s; }
@@ -141,7 +140,7 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #5b5a55; display: inline-block; }
 .status-dot.on { background: #7fb37a; }
 .head-thread { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.thread-title { font-family: var(--serif); color: var(--text-2); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
+.thread-title { color: var(--text-2); font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
 .menu {
   position: absolute; right: 0; top: 38px; z-index: 20; min-width: 150px;
   background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 5px;
@@ -158,7 +157,7 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 .messages { max-width: var(--col); margin: 0 auto; display: flex; flex-direction: column; }
 .load-more { align-self: center; font-size: 12px; color: var(--muted); margin: 14px 0; }
 .empty { text-align: center; margin-top: 26vh; }
-.empty h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 0 0 6px; color: var(--text-2); }
+.empty h2 { font-weight: 600; font-size: 21px; margin: 0 0 6px; color: var(--text-2); }
 
 .day { display: flex; align-items: center; gap: 14px; margin: 34px 0 6px; font-size: 12px; color: var(--muted); }
 .day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
@@ -257,16 +256,17 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 .chip-x { position: absolute; right: 5px; top: 5px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #4a4945; color: var(--text); font-size: 12px; line-height: 1; display: grid; place-items: center; }
 
 .drop-overlay { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(31, 30, 29, .78); }
-.drop-overlay div { border: 1.5px dashed rgba(217, 119, 87, .7); border-radius: 18px; padding: 40px 60px; font-family: var(--serif); font-size: 20px; color: var(--text-2); }
+.drop-overlay div { border: 1.5px dashed rgba(217, 119, 87, .7); border-radius: 18px; padding: 40px 60px; font-size: 18px; font-weight: 600; color: var(--text-2); }
 
 /* ───────────── 모달 · 라이트박스 · 토스트 ───────────── */
 .modal {
+  font-family: var(--sans);
   width: min(440px, 92vw); border: 1px solid var(--line-2); border-radius: 18px; padding: 0;
   background: #2a2a28; color: var(--text); box-shadow: 0 30px 80px rgba(0, 0, 0, .5);
 }
 .modal::backdrop { background: rgba(10, 10, 9, .55); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 6px; }
-.modal-head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 21px; }
+.modal-head h2 { margin: 0; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
 .modal-body { padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 18px; max-height: 72vh; overflow-y: auto; }
 .group { display: flex; flex-direction: column; gap: 8px; }
 .group-title { font-size: 11.5px; color: var(--faint); letter-spacing: .03em; }
@@ -274,7 +274,7 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .divider { height: 1px; background: var(--line); }
 .profile-hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0 4px; text-align: center; }
-.profile-hero .nick { font-size: 20px; font-family: var(--serif); }
+.profile-hero .nick { font-size: 19px; font-weight: 650; }
 .profile-hero .bio { color: var(--text-2); font-size: 14px; }
 .avatar-edit { position: relative; border: 0; background: none; padding: 0; border-radius: 50%; }
 .avatar-edit::after { content: "변경"; position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .45); font-size: 12px; color: #fff; opacity: 0; transition: opacity .15s; }
