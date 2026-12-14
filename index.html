@@ -2,14 +2,16 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Duet">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#262624">
   <title>Duet</title>
   <link rel="icon" href="icon-512.png">
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <!-- ───────── 로그인 ───────── -->
@@ -66,8 +68,12 @@
       </div>
     </aside>
 
+    <div id="scrim" class="scrim"></div>
     <main id="main" class="main">
       <header class="chat-head">
+        <button id="menu-btn" class="icon-btn menu-btn" aria-label="대화 목록 열기" title="대화 목록">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
         <button id="head-friend" class="head-friend" title="친구 프로필">
           <span class="avatar-slot" data-who="friend" data-size="30"></span>
           <span class="head-text">
@@ -121,6 +127,6 @@
   <div id="lightbox" class="lightbox" hidden></div>
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=5";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -36,6 +36,7 @@ const el = {
   threadTitle: $("thread-title"), threadMenuBtn: $("thread-menu-btn"), threadMenu: $("thread-menu"), offline: $("offline-bar"),
   scroller: $("scroller"), messages: $("messages"), typing: $("typing"), typingText: $("typing-text"),
   composer: $("composer"), input: $("input"), send: $("send"), attachBtn: $("attach-btn"), fileInput: $("file-input"),
+  menuBtn: $("menu-btn"), scrim: $("scrim"),
   tray: $("attach-tray"), drop: $("drop-overlay"), main: $("main"), modal: $("modal"), lightbox: $("lightbox"), toast: $("toast"),
 };
 
@@ -68,6 +69,9 @@ function toast(msg) {
   el.toast.textContent = msg; el.toast.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.toast.hidden = true), 2400);
 }
+const isTouch = matchMedia("(hover: none)").matches;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const nick = (p) => p?.nickname || p?.email?.split("@")[0] || "";
 const isMine = (m) => m.sender === S.api.me.id;
 const person = (id) => (id === S.api.me.id ? S.api.me : S.api.friend);
@@ -162,9 +166,28 @@ el.newThread.onclick = async () => {
   } catch { toast("대화를 만들지 못했어요"); }
 };
 
+// 휴대폰: 사이드바를 서랍처럼 열고 닫기
+const drawer = (open) => el.app.classList.toggle("drawer-open", open);
+el.menuBtn.onclick = () => drawer(!el.app.classList.contains("drawer-open"));
+el.scrim.onclick = () => drawer(false);
+
+// 휴대폰: 키보드가 올라오면 화면 높이를 키보드 위까지로 맞춰요
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
+    el.app.classList.toggle("kb-open", window.innerHeight - vv.height > 120);
+    if (vv.offsetTop) window.scrollTo(0, 0);
+  };
+  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();
+}
+
 // 대화 메뉴
 el.threadMenuBtn.onclick = (e) => { e.stopPropagation(); el.threadMenu.hidden = !el.threadMenu.hidden; };
-document.addEventListener("click", () => (el.threadMenu.hidden = true));
+document.addEventListener("click", (e) => {
+  el.threadMenu.hidden = true;
+  if (isTouch && !e.target.closest(".msg")) qa(".msg.tools-open", el.messages).forEach((n) => n.classList.remove("tools-open"));
+});
 el.threadMenu.onclick = async (e) => {
   const act = e.target.dataset.act; if (!act) return;
   if (act === "rename") renameThreadInline(S.current);
@@ -182,6 +205,7 @@ el.threadMenu.onclick = async (e) => {
 
 // ───────────────────────── 메시지 ─────────────────────────
 async function openThread(id) {
+  drawer(false);
   S.current = id;
   S.msgs = []; S.more = false;
   history.replaceState(null, "", location.pathname + location.search.replace(/[?&]thread=[^&]*/, ""));
@@ -195,7 +219,7 @@ async function openThread(id) {
     renderMessages(true);
     markRead();
   } catch (e) { console.error(e); toast("메시지를 불러오지 못했어요"); }
-  el.input.focus();
+  if (!isTouch) el.input.focus();
 }
 
 function nearBottom() { const s = el.scroller; return s.scrollHeight - s.scrollTop - s.clientHeight < 140; }
@@ -254,6 +278,12 @@ function messageEl(m, first, at) {
     if (m.kind !== "text") tools.append(h("button", { onclick: () => download(m), text: "저장" }));
     if (mine) tools.append(h("button", { class: "danger", onclick: () => deleteMessage(m), text: "삭제" }));
     node.append(tools);
+    if (isTouch) node.addEventListener("click", (e) => {
+      if (e.target.closest("a, .photo, .file-card, .msg-tools")) return;
+      const open = !node.classList.contains("tools-open");
+      qa(".msg.tools-open", el.messages).forEach((n) => n.classList.remove("tools-open"));
+      node.classList.toggle("tools-open", open);
+    });
   }
   return node;
 }
@@ -337,7 +367,8 @@ el.input.addEventListener("input", () => {
   }
 });
 el.input.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); el.composer.requestSubmit(); }
+  // 휴대폰에서는 Enter가 줄바꿈, 보내기는 화살표 버튼
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !isTouch) { e.preventDefault(); el.composer.requestSubmit(); }
 });
 el.input.addEventListener("paste", (e) => {
   const files = [...(e.clipboardData?.files ?? [])];
@@ -467,11 +498,18 @@ async function pushState() {
   return sub ? "on" : "off";
 }
 const b64ToBytes = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
+const unsupportedHint = () => isIOS && !isStandalone
+  ? "iPhone은 Safari 공유 버튼 → 홈 화면에 추가 후, 홈 화면의 Duet 아이콘으로 열어야 알림을 켤 수 있어요."
+  : "이 브라우저는 알림을 지원하지 않아요. Safari에서 Dock(또는 홈 화면)에 추가해 쓰세요.";
 async function enablePush() {
-  if (!pushSupported()) { toast("이 브라우저는 알림을 지원하지 않아요. Safari에서 Dock에 추가해 쓰세요."); return false; }
-  if (!swReg) { try { swReg = await navigator.serviceWorker.register("./sw.js"); } catch (e) { console.warn(e); } }
+  if (!pushSupported()) { toast(unsupportedHint()); return false; }
+  // iPhone은 누른 그 순간에 바로 권한을 물어야 해서, 다른 기다림보다 먼저 요청해요.
   const perm = await Notification.requestPermission();
-  if (perm !== "granted") { toast("허용되지 않았어요. 메뉴 막대 Duet → 설정 → 웹사이트 → 알림에서 허용해 주세요."); return false; }
+  if (perm !== "granted") {
+    toast(isIOS ? "허용되지 않았어요. iPhone 설정 → 알림 → Duet에서 허용해 주세요." : "허용되지 않았어요. 메뉴 막대 Duet → 설정 → 웹사이트 → 알림에서 허용해 주세요.");
+    return false;
+  }
+  if (!swReg) { try { swReg = await navigator.serviceWorker.register("./sw.js"); } catch (e) { console.warn(e); } }
   if (S.api.demo) { toast("데모 모드라 실제 알림은 서버 연결 뒤에 와요"); return true; }
   try {
     swReg = swReg || (await navigator.serviceWorker.ready);
@@ -479,7 +517,7 @@ async function enablePush() {
     if (!key) throw new Error("서버 알림 키가 아직 준비되지 않았어요");
     const sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
     await S.api.savePush(sub);
-    toast("이 Mac에서 알림을 받아요");
+    toast("이 기기에서 알림을 받아요");
     return true;
   } catch (e) { console.error(e); toast("알림을 켜지 못했어요"); return false; }
 }
@@ -559,7 +597,7 @@ async function settings() {
   } });
 
   const st = await pushState();
-  const pushLabel = { on: "이 Mac에서 받는 중", off: "꺼져 있음", denied: "허용 필요", unsupported: "지원 안 됨 (Safari 웹 앱 필요)" }[st];
+  const pushLabel = { on: "이 기기에서 받는 중", off: "꺼져 있음", denied: "허용 필요", unsupported: isIOS && !isStandalone ? "홈 화면에 추가해야 켤 수 있어요" : "지원 안 됨 (Safari 웹 앱 필요)" }[st];
   // 'denied'로 보여도 Safari 웹 앱에서는 다시 요청하면 허용 창이 뜨는 경우가 있어 버튼을 항상 둡니다.
   const pushBtn = st === "on" ? h("button", { class: "btn", text: "끄기", onclick: async () => { await disablePush(); el.modal.close(); refreshNotifyBanner(); } })
     : st !== "unsupported" ? h("button", { class: "btn primary", text: "켜기", onclick: async () => { if (await enablePush()) { el.modal.close(); refreshNotifyBanner(); } } }) : null;
