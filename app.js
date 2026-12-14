@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=8";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -172,17 +172,27 @@ el.menuBtn.onclick = () => drawer(!el.app.classList.contains("drawer-open"));
 el.scrim.onclick = () => drawer(false);
 
 // 휴대폰: 키보드가 올라오면 화면 높이를 키보드 위까지로 맞춰요
+// (iPhone은 키보드가 떠도 innerHeight가 같이 줄어들 수 있어서, 지금까지 본 가장 큰 높이와 비교해요)
 if (window.visualViewport) {
   const vv = window.visualViewport;
-  // 키보드가 떠 있을 때만 높이를 줄이고, 평소에는 화면 전체를 써요.
+  let base = vv.height;
   const fit = () => {
-    const kb = window.innerHeight - vv.height > 120;
+    const stick = nearBottom();
+    base = Math.max(base, vv.height);
+    const kb = base - vv.height > 120;
+    const opened = kb && !el.app.classList.contains("kb-open");
     if (kb) document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
     else document.documentElement.style.removeProperty("--vvh");
     el.app.classList.toggle("kb-open", kb);
-    if (vv.offsetTop) window.scrollTo(0, 0);
+    if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);
+    if (stick || opened) requestAnimationFrame(() => toBottom());
   };
-  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit();
+  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
+  window.addEventListener("orientationchange", () => { base = 0; setTimeout(fit, 300); });
+  // 입력창을 누르면 키보드 애니메이션이 끝난 뒤 한 번 더 맞춰요
+  el.input.addEventListener("focus", () => { toBottom(); setTimeout(() => { fit(); toBottom(); }, 350); });
+  el.input.addEventListener("blur", () => setTimeout(fit, 350));
+  fit();
 }
 
 // 대화 메뉴
@@ -219,6 +229,7 @@ async function openThread(id) {
     const { rows, more } = await S.api.messages(id);
     if (S.current !== id) return;
     S.msgs = rows; S.more = more;
+    S.stickUntil = Date.now() + 3000; // 사진이 늦게 뜨더라도 처음엔 맨 아래를 보여 줘요
     renderMessages(true);
     markRead();
   } catch (e) { console.error(e); toast("메시지를 불러오지 못했어요"); }
@@ -262,7 +273,8 @@ function messageEl(m, first, at) {
   else node.append(h("span", { class: "side-time", text: fmtTime(at).replace(/^(오전|오후)\s*/, "") }));
 
   if (m.kind === "image") {
-    const img = h("img", { alt: m.file_name || "사진", width: m.width || undefined, height: m.height || undefined, loading: "lazy" });
+    const img = h("img", { alt: m.file_name || "사진", width: m.width || undefined, height: m.height || undefined });
+    img.addEventListener("load", () => { if (S.stickUntil > Date.now()) toBottom(); });
     if (m.localUrl) img.src = m.localUrl;
     else S.api.fileUrl(m.file_path).then((u) => (img.src = u)).catch(() => {});
     node.append(h("button", { class: "photo", onclick: () => openLightbox(m, img.src) }, img));
