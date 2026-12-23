@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=11";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=12";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -319,7 +319,7 @@ function messageEl(m, first, at) {
   const mine = isMine(m);
   const p = person(m.sender);
   const node = h("div", { class: `msg ${mine ? "mine" : "theirs"} ${first ? "first" : ""} ${m.pending ? "pending" : ""} ${m.failed ? "failed" : ""}`, "data-id": m.id });
-  if (first) node.append(h("div", { class: "msg-head" }, avatar(p, 26), h("span", { class: "msg-name", text: nick(p) }), h("span", { class: "msg-time", text: fmtTime(at) })));
+  if (first) node.append(h("div", { class: "msg-head" }, h("span", { class: "msg-name", text: nick(p) }), h("span", { class: "msg-time", text: fmtTime(at) })));
   else node.append(h("span", { class: "side-time", text: fmtTime(at).replace(/^(오전|오후)\s*/, "") }));
 
   if (m.reply_to) node.append(quoteEl(m));
