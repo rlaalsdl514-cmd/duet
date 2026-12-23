@@ -339,3 +339,23 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 .seg button { border: 0; background: none; color: var(--muted); font-size: 12.5px; padding: 6px 10px; border-radius: 7px; white-space: nowrap; }
 .seg button:hover { color: var(--text-2); }
 .seg button.on { background: var(--surface-2); color: var(--text); }
+
+/* 답장 */
+.reply-bar { display: flex; align-items: center; gap: 10px; margin: -4px -4px 10px -6px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); }
+.rb-icon { color: var(--accent); font-size: 15px; flex: none; }
+.rb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rb-title { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rb-snippet { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reply-bar .rb-x { position: static; flex: none; }
+.quote {
+  display: flex; gap: 6px; align-items: baseline; max-width: min(520px, 100%);
+  margin: 4px 0 6px; padding: 3px 0 3px 10px; border: 0; border-left: 2px solid rgba(217, 119, 87, .55);
+  background: none; text-align: left; font-size: 12.5px; color: var(--muted); cursor: pointer;
+}
+.quote b { flex: none; color: var(--text-2); font-weight: 600; }
+.quote span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.quote:hover span { color: var(--text-2); }
+.quote.gone { border-left-color: var(--line-2); font-style: italic; }
+.msg.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 35% { background: rgba(217, 119, 87, .16); } 100% { background: transparent; } }
+.msg:not(.first) > .quote { margin-top: 10px; }

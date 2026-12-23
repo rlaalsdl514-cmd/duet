@@ -128,8 +128,12 @@ export async function supabaseBackend() {
       const { data, error } = await q; fail(error);
       return { rows: data.reverse(), more: data.length === PAGE };
     },
-    async sendText(threadId, body) {
-      const { data, error } = await sb.from("messages").insert({ thread_id: threadId, body, kind: "text" }).select().single();
+    async sendText(threadId, body, replyTo) {
+      const { data, error } = await sb.from("messages").insert({ thread_id: threadId, body, kind: "text", reply_to: replyTo ?? null }).select().single();
+      fail(error); return data;
+    },
+    async getMessage(id) {
+      const { data, error } = await sb.from("messages").select("*").eq("id", id).maybeSingle();
       fail(error); return data;
     },
     async sendFile(threadId, file, meta = {}) {
@@ -138,7 +142,7 @@ export async function supabaseBackend() {
       fail(up.error);
       const { data, error } = await sb.from("messages").insert({
         thread_id: threadId, kind: meta.kind, file_path: path, file_name: file.name, file_size: file.size,
-        mime: file.type || null, width: meta.width ?? null, height: meta.height ?? null,
+        mime: file.type || null, width: meta.width ?? null, height: meta.height ?? null, reply_to: meta.replyTo ?? null,
       }).select().single();
       if (error) { await sb.storage.from("attachments").remove([path]); throw error; }
       return data;
@@ -215,7 +219,7 @@ export function demoBackend() {
     M(T1, "fr", "", at(0, 15, 36), { kind: "image", file_path: "demo:img1", file_name: "카페.jpg", file_size: 482113, mime: "image/jpeg", width: 800, height: 520 }),
     M(T1, "fr", "여기야. 창가 자리가 좋더라 → https://maps.apple.com/?q=cafe", at(0, 15, 37)),
     M(T1, "me", "", at(0, 15, 40), { kind: "file", file_path: "demo:f1", file_name: "주말 일정.pdf", file_size: 1240512, mime: "application/pdf" }),
-    M(T1, "me", "그럼 세 시에 거기서 봐", at(0, 15, 42)),
+    M(T1, "me", "그럼 세 시에 거기서 봐", at(0, 15, 42), { reply_to: 7 }),
     M(T2, "me", "숙소 링크 보내줄게", at(-1, 23, 5)),
   ];
   let reads = [
@@ -258,11 +262,12 @@ export function demoBackend() {
     async renameThread(id, title) { const t = threads.find((x) => x.id === id); t.title = title; api.emit("thread", "UPDATE", { ...t }); },
     async deleteThread(id) { threads = threads.filter((x) => x.id !== id); msgs = msgs.filter((m) => m.thread_id !== id); api.emit("thread", "DELETE", { id }); },
     async messages(threadId) { return { rows: msgs.filter((m) => m.thread_id === threadId), more: false }; },
-    async sendText(threadId, body) { await new Promise((r) => setTimeout(r, 250)); const m = add(M(threadId, "me", body, now())); friendReact(threadId); return m; },
+    async sendText(threadId, body, replyTo) { await new Promise((r) => setTimeout(r, 250)); const m = add(M(threadId, "me", body, now(), { reply_to: replyTo ?? null })); friendReact(threadId); return m; },
+    async getMessage(id) { return msgs.find((m) => m.id === id) ?? null; },
     async sendFile(threadId, file, meta) {
       await new Promise((r) => setTimeout(r, 700));
       const key = "demo:" + nid; files[key] = URL.createObjectURL(file);
-      const m = add(M(threadId, "me", "", now(), { kind: meta.kind, file_path: key, file_name: file.name, file_size: file.size, mime: file.type, width: meta.width, height: meta.height }));
+      const m = add(M(threadId, "me", "", now(), { kind: meta.kind, file_path: key, file_name: file.name, file_size: file.size, mime: file.type, width: meta.width, height: meta.height, reply_to: meta.replyTo ?? null }));
       return m;
     },
     async deleteMessage(m) { msgs = msgs.filter((x) => x.id !== m.id); api.emit("messageDeleted", m.id); },

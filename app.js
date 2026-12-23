@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=10";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -37,7 +37,7 @@ const el = {
   scroller: $("scroller"), messages: $("messages"), typing: $("typing"), typingText: $("typing-text"),
   composer: $("composer"), input: $("input"), send: $("send"), attachBtn: $("attach-btn"), fileInput: $("file-input"),
   menuBtn: $("menu-btn"), scrim: $("scrim"),
-  tray: $("attach-tray"), drop: $("drop-overlay"), main: $("main"), modal: $("modal"), lightbox: $("lightbox"), toast: $("toast"),
+  tray: $("attach-tray"), replyBar: $("reply-bar"), drop: $("drop-overlay"), main: $("main"), modal: $("modal"), lightbox: $("lightbox"), toast: $("toast"),
 };
 
 document.title = APP_NAME;
@@ -224,6 +224,7 @@ el.threadMenu.onclick = async (e) => {
 // ───────────────────────── 메시지 ─────────────────────────
 async function openThread(id) {
   drawer(false);
+  if (S.replyTo && S.replyTo.thread_id !== id) cancelReply();
   S.current = id;
   S.msgs = []; S.more = false;
   history.replaceState(null, "", location.pathname + location.search.replace(/[?&]thread=[^&]*/, ""));
@@ -270,12 +271,58 @@ function renderMessages(forceBottom = false) {
   if (stick) { toBottom(); requestAnimationFrame(toBottom); }
 }
 
+// ───────────────────────── 답장 ─────────────────────────
+const snippet = (m) => !m ? "" : m.kind === "image" ? "사진" : m.kind === "file" ? `파일: ${m.file_name ?? ""}` : (m.body || "").split("\n")[0].slice(0, 90);
+const replyCache = new Map(); // 화면에 없는 원본 메시지를 한 번만 불러와 기억해요
+function findMsg(id) { return S.msgs.find((x) => x.id === id) ?? replyCache.get(id); }
+function startReply(m) {
+  S.replyTo = m;
+  renderReplyBar();
+  qa(".msg.tools-open", el.messages).forEach((n) => n.classList.remove("tools-open"));
+  el.input.focus();
+}
+function cancelReply() { S.replyTo = null; renderReplyBar(); }
+function renderReplyBar() {
+  const m = S.replyTo;
+  el.replyBar.hidden = !m;
+  if (!m) return el.replyBar.replaceChildren();
+  const who = isMine(m) ? "나" : nick(person(m.sender));
+  el.replyBar.replaceChildren(
+    h("span", { class: "rb-icon", "aria-hidden": "true", text: "↩" }),
+    h("span", { class: "rb-text" },
+      h("span", { class: "rb-title", text: `${who}에게 답장` }),
+      h("span", { class: "rb-snippet", text: snippet(m) })),
+    h("button", { type: "button", class: "chip-x rb-x", "aria-label": "답장 취소", text: "✕", onclick: cancelReply }));
+}
+function jumpTo(id) {
+  const node = el.messages.querySelector(`.msg[data-id="${id}"]`);
+  if (!node) return toast("이전 메시지예요. 위로 스크롤하면 볼 수 있어요");
+  node.scrollIntoView({ block: "center", behavior: "smooth" });
+  node.classList.remove("flash"); void node.offsetWidth; node.classList.add("flash");
+}
+function quoteEl(m) {
+  const q = h("button", { type: "button", class: "quote", onclick: (e) => { e.stopPropagation(); jumpTo(m.reply_to); } });
+  const fill = (o) => {
+    if (!o) { q.classList.add("gone"); q.replaceChildren(h("span", { text: "삭제된 메시지예요" })); return; }
+    q.replaceChildren(h("b", { text: isMine(o) ? "나" : nick(person(o.sender)) }), h("span", { text: snippet(o) }));
+  };
+  const o = findMsg(m.reply_to);
+  if (o) fill(o);
+  else {
+    q.replaceChildren(h("span", { text: "…" }));
+    S.api.getMessage(m.reply_to).then((x) => { if (x) replyCache.set(x.id, x); fill(x); }).catch(() => fill(null));
+  }
+  return q;
+}
+
 function messageEl(m, first, at) {
   const mine = isMine(m);
   const p = person(m.sender);
   const node = h("div", { class: `msg ${mine ? "mine" : "theirs"} ${first ? "first" : ""} ${m.pending ? "pending" : ""} ${m.failed ? "failed" : ""}`, "data-id": m.id });
   if (first) node.append(h("div", { class: "msg-head" }, avatar(p, 26), h("span", { class: "msg-name", text: nick(p) }), h("span", { class: "msg-time", text: fmtTime(at) })));
   else node.append(h("span", { class: "side-time", text: fmtTime(at).replace(/^(오전|오후)\s*/, "") }));
+
+  if (m.reply_to) node.append(quoteEl(m));
 
   if (m.kind === "image") {
     const img = h("img", { alt: m.file_name || "사진", width: m.width || undefined, height: m.height || undefined });
@@ -293,6 +340,7 @@ function messageEl(m, first, at) {
 
   if (!m.pending && !m.failed) {
     const tools = h("div", { class: "msg-tools" });
+    tools.append(h("button", { onclick: () => startReply(m), text: "답장" }));
     if (m.kind === "text") tools.append(h("button", { onclick: () => copyText(m.body), text: "복사" }));
     if (m.kind === "image") tools.append(h("button", { onclick: () => copyImage(m), text: "복사" }));
     if (m.kind !== "text") tools.append(h("button", { onclick: () => download(m), text: "저장" }));
@@ -387,6 +435,7 @@ el.input.addEventListener("input", () => {
   }
 });
 el.input.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.replyTo) { e.preventDefault(); cancelReply(); return; }
   // 휴대폰에서는 Enter가 줄바꿈, 보내기는 화살표 버튼
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !isTouch) { e.preventDefault(); el.composer.requestSubmit(); }
 });
@@ -451,9 +500,14 @@ el.composer.addEventListener("submit", async (e) => {
   if (!text.trim() && !files.length) return;
   el.input.value = ""; renderTray(); autosize();
   const thread = S.current;
+  // 답장은 글이 있으면 글에, 사진·파일만 보내면 첫 번째 파일에 붙여요
+  let replyTo = S.replyTo?.id ?? null;
+  cancelReply();
 
   for (const p of files) {
-    const t = { id: "tmp" + tmp++, thread_id: thread, sender: S.api.me.id, kind: p.kind, file_name: p.file.name, file_size: p.file.size, width: p.width, height: p.height, localUrl: p.url, created_at: new Date().toISOString(), pending: true };
+    const rt = text.trim() ? null : replyTo; if (rt) replyTo = null;
+    p.replyTo = rt;
+    const t = { id: "tmp" + tmp++, thread_id: thread, sender: S.api.me.id, kind: p.kind, reply_to: rt, file_name: p.file.name, file_size: p.file.size, width: p.width, height: p.height, localUrl: p.url, created_at: new Date().toISOString(), pending: true };
     S.msgs.push(t); renderMessages(true);
     try {
       const real = await S.api.sendFile(thread, p.file, p);
@@ -462,10 +516,10 @@ el.composer.addEventListener("submit", async (e) => {
     } catch (err) { console.error(err); t.pending = false; t.failed = true; renderMessages(); }
   }
   if (text.trim()) {
-    const t = { id: "tmp" + tmp++, thread_id: thread, sender: S.api.me.id, kind: "text", body: text, created_at: new Date().toISOString(), pending: true };
+    const t = { id: "tmp" + tmp++, thread_id: thread, sender: S.api.me.id, kind: "text", body: text, reply_to: replyTo, created_at: new Date().toISOString(), pending: true };
     S.msgs.push(t); renderMessages(true);
     try {
-      const real = await S.api.sendText(thread, text);
+      const real = await S.api.sendText(thread, text, replyTo);
       S.msgs = S.msgs.filter((x) => x !== t);
       if (!upsertMsg(real)) renderMessages();
     } catch (err) { console.error(err); t.pending = false; t.failed = true; renderMessages(); }

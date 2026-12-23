@@ -178,3 +178,6 @@ create policy "delete own files" on storage.objects for delete
 -- (기존 프로젝트에 추가할 때)
 alter table public.profiles add column if not exists notify_preview text not null default 'full'
   check (notify_preview in ('full', 'name', 'none'));
+
+-- 답장 (2026-12-23 추가)
+alter table public.messages add column if not exists reply_to bigint;
