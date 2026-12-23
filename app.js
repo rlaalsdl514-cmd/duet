@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
 import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=12";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=13";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -168,7 +168,23 @@ el.newThread.onclick = async () => {
 
 // 휴대폰: 사이드바를 서랍처럼 열고 닫기
 const drawer = (open) => el.app.classList.toggle("drawer-open", open);
-el.menuBtn.onclick = () => drawer(!el.app.classList.contains("drawer-open"));
+const isNarrow = () => matchMedia("(max-width: 760px)").matches;
+// 맥(넓은 화면): 사이드바 접기/펼치기, 상태를 기억해요
+const setCollapsed = (on) => {
+  el.app.classList.toggle("side-collapsed", on);
+  el.menuBtn.title = on ? "사이드바 펼치기" : "대화 목록";
+  try { localStorage.setItem("duet-side", on ? "collapsed" : "open"); } catch {}
+};
+try { if (localStorage.getItem("duet-side") === "collapsed") el.app.classList.add("side-collapsed"); } catch {}
+$("collapse-btn").onclick = () => setCollapsed(true);
+el.menuBtn.onclick = () => {
+  if (isNarrow()) drawer(!el.app.classList.contains("drawer-open"));
+  else setCollapsed(false);
+};
+document.addEventListener("keydown", (e) => {
+  // ⌘\ (또는 Ctrl+\)로 사이드바 접기/펼치기
+  if ((e.metaKey || e.ctrlKey) && e.key === "\\" && !isNarrow()) { e.preventDefault(); setCollapsed(!el.app.classList.contains("side-collapsed")); }
+});
 el.scrim.onclick = () => drawer(false);
 
 // 휴대폰: 키보드가 올라오면 화면 높이를 키보드 위까지로 맞춰요.
