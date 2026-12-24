@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
-import { APP_NAME } from "./config.js";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=13";
+import { APP_NAME, TAB_TITLE } from "./config.js?v=14";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=14";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -40,7 +40,7 @@ const el = {
   tray: $("attach-tray"), replyBar: $("reply-bar"), drop: $("drop-overlay"), main: $("main"), modal: $("modal"), lightbox: $("lightbox"), toast: $("toast"),
 };
 
-document.title = APP_NAME;
+document.title = TAB_TITLE;
 qa(".app-name").forEach((n) => (n.textContent = APP_NAME));
 
 // ───────────────────────── 작은 도우미 ─────────────────────────
@@ -557,7 +557,7 @@ function markRead() {
 }
 function updateBadge() {
   const n = S.threads.filter(isUnread).length;
-  document.title = n ? `(${n}) ${APP_NAME}` : APP_NAME;
+  document.title = TAB_TITLE; // 탭에는 숫자를 띄우지 않고, Dock 아이콘 배지로만 알려요
   try { n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.(); } catch {}
 }
 function onFocusChange(e) {

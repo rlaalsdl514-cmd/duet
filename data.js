@@ -1,5 +1,5 @@
 // Duet — 데이터 계층: Supabase 백엔드와 데모(가짜) 백엔드가 같은 모양을 가집니다.
-import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+import { SUPABASE_URL, SUPABASE_KEY } from "./config.js?v=14";
 
 export const MAX_FILE = 50 * 1024 * 1024; // Supabase 무료 플랜 파일당 한도
 const PAGE = 120;
