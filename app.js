@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
-import { APP_NAME, TAB_TITLE } from "./config.js?v=14";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=14";
+import { APP_NAME, TAB_TITLE } from "./config.js?v=15";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=15";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -41,6 +41,17 @@ const el = {
 };
 
 document.title = TAB_TITLE;
+
+// 대화 글자 크기: 기기마다 따로 저장해요 (맥과 iPhone을 다르게 쓸 수 있게)
+const FONT_STEPS = [["s", "작게", -2], ["m", "보통", 0], ["l", "크게", 2], ["xl", "아주 크게", 4]];
+function applyFontSize(key) {
+  const step = FONT_STEPS.find((f) => f[0] === key) ?? FONT_STEPS[1];
+  document.documentElement.style.setProperty("--fs-delta", `${step[2]}px`);
+  try { localStorage.setItem("duet-fs", step[0]); } catch {}
+}
+let savedFs = "m";
+try { savedFs = localStorage.getItem("duet-fs") || "m"; } catch {}
+applyFontSize(savedFs);
 qa(".app-name").forEach((n) => (n.textContent = APP_NAME));
 
 // ───────────────────────── 작은 도우미 ─────────────────────────
@@ -712,10 +723,25 @@ async function settings() {
     try { await S.api.changePassword(pw.value); pw.value = ""; toast("비밀번호를 바꿨어요"); } catch { toast("바꾸지 못했어요"); }
   } });
 
+  let curFs = "m";
+  try { curFs = localStorage.getItem("duet-fs") || "m"; } catch {}
+  const fsSel = h("div", { class: "seg" }, ...FONT_STEPS.map(([k, label]) =>
+    h("button", { type: "button", class: curFs === k ? "on" : "", text: label, onclick: (e) => {
+      qa("button", fsSel).forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on");
+      applyFontSize(k);
+      if (S.msgs.length) renderMessages();
+    } })));
+  const fsPreview = h("div", { class: "fs-preview" },
+    h("span", { class: "msg-name", text: nick(S.api.friend) || "친구" }),
+    h("div", { class: "msg-body", text: "오늘 저녁에 시간 돼? 이 크기로 대화가 보여요." }));
+
   openModal("설정",
     h("div", { class: "group" }, h("div", { class: "group-title", text: "내 프로필" }),
       h("div", { class: "profile-hero" }, avatarBtn, avatarInput), nickIn, bioIn,
       h("div", { class: "row-between", style: "justify-content:flex-end" }, saveBtn)),
+    h("div", { class: "divider" }),
+    h("div", { class: "group" }, h("div", { class: "group-title", text: "대화 글자 크기" }),
+      fsSel, fsPreview, h("div", { class: "small muted", text: "이 기기에만 적용돼요." })),
     h("div", { class: "divider" }),
     h("div", { class: "group" }, h("div", { class: "group-title", text: "알림" }),
       h("div", { class: "row-between" }, h("span", { text: `새 메시지 알림 · ${pushLabel}` }), pushBtn),
