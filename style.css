@@ -198,11 +198,13 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 
 /* 사진 · 파일 */
 .photo {
-  display: block; margin: 6px 0 4px; border: 0; padding: 0; background: var(--surface);
-  border-radius: 12px; overflow: hidden; max-width: min(440px, 100%); cursor: zoom-in;
-  box-shadow: 0 0 0 1px var(--line);
+  display: flex; margin: 6px 0 4px; border: 0; padding: 0; background: none; cursor: zoom-in; max-width: 100%;
 }
-.photo img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: cover; }
+/* 썸네일: 비율은 그대로, 가로·세로 240px 안에 들어가게 (누르면 원본 크기로 보기) */
+.photo img {
+  display: block; width: auto; height: auto; max-width: min(240px, 100%); max-height: 240px;
+  border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--line);
+}
 .file-card {
   display: inline-flex; align-items: center; gap: 12px; margin: 6px 0 4px;
   border: 1px solid var(--line-2); background: var(--surface); border-radius: 12px;
@@ -316,7 +318,7 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
   input.field, .login-card input, .thread-edit { font-size: 16px; }
   .composer textarea { font-size: max(16px, calc(16px + var(--fs-delta, 0px))); } /* 16px 미만이면 iPhone이 화면을 확대해요 */
   .hint { visibility: hidden; }
-  .photo { max-width: 100%; }
+  .photo img { max-width: min(200px, 100%); max-height: 200px; }
   .toast { bottom: calc(110px + env(safe-area-inset-bottom)); }
   .login { padding-top: env(safe-area-inset-top); }
   .drop-overlay { display: none !important; }
