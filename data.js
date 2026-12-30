@@ -1,5 +1,5 @@
 // Duet — 데이터 계층: Supabase 백엔드와 데모(가짜) 백엔드가 같은 모양을 가집니다.
-import { SUPABASE_URL, SUPABASE_KEY } from "./config.js?v=15";
+import { SUPABASE_URL, SUPABASE_KEY } from "./config.js?v=18";
 
 export const MAX_FILE = 50 * 1024 * 1024; // Supabase 무료 플랜 파일당 한도
 const PAGE = 120;
@@ -136,10 +136,15 @@ export async function supabaseBackend() {
       const { data, error } = await sb.from("messages").select("*").eq("id", id).maybeSingle();
       fail(error); return data;
     },
-    async sendFile(threadId, file, meta = {}) {
-      const path = `${threadId}/${crypto.randomUUID()}.${extOf(file.name)}`;
+    // 올리기와 메시지 기록을 나눠서, 여러 장을 동시에 올리고 순서대로 기록할 수 있게 해요
+    async uploadFile(threadId, file, albumKey) {
+      // 함께 보낸 사진은 파일 이름 앞에 같은 묶음 표시(albumKey)를 붙여요
+      const path = `${threadId}/${albumKey ? albumKey + "-" : ""}${crypto.randomUUID()}.${extOf(file.name)}`;
       const up = await sb.storage.from("attachments").upload(path, file, { contentType: file.type || "application/octet-stream" });
       fail(up.error);
+      return path;
+    },
+    async insertFile(threadId, file, meta, path) {
       const { data, error } = await sb.from("messages").insert({
         thread_id: threadId, kind: meta.kind, file_path: path, file_name: file.name, file_size: file.size,
         mime: file.type || null, width: meta.width ?? null, height: meta.height ?? null, reply_to: meta.replyTo ?? null,
@@ -147,6 +152,7 @@ export async function supabaseBackend() {
       if (error) { await sb.storage.from("attachments").remove([path]); throw error; }
       return data;
     },
+    async sendFile(threadId, file, meta = {}) { return api.insertFile(threadId, file, meta, await api.uploadFile(threadId, file)); },
     async deleteMessage(m) {
       const { error } = await sb.from("messages").delete().eq("id", m.id); fail(error);
       if (m.file_path) await sb.storage.from("attachments").remove([m.file_path]);
@@ -264,12 +270,14 @@ export function demoBackend() {
     async messages(threadId) { return { rows: msgs.filter((m) => m.thread_id === threadId), more: false }; },
     async sendText(threadId, body, replyTo) { await new Promise((r) => setTimeout(r, 250)); const m = add(M(threadId, "me", body, now(), { reply_to: replyTo ?? null })); friendReact(threadId); return m; },
     async getMessage(id) { return msgs.find((m) => m.id === id) ?? null; },
-    async sendFile(threadId, file, meta) {
-      await new Promise((r) => setTimeout(r, 700));
-      const key = "demo:" + nid; files[key] = URL.createObjectURL(file);
-      const m = add(M(threadId, "me", "", now(), { kind: meta.kind, file_path: key, file_name: file.name, file_size: file.size, mime: file.type, width: meta.width, height: meta.height, reply_to: meta.replyTo ?? null }));
-      return m;
+    async uploadFile(threadId, file, albumKey) {
+      await new Promise((r) => setTimeout(r, 300 + Math.random() * 700));
+      const key = "demo:" + (albumKey ? albumKey + "-" : "") + "f" + Math.random().toString(36).slice(2); files[key] = URL.createObjectURL(file); return key;
     },
+    async insertFile(threadId, file, meta, key) {
+      return add(M(threadId, "me", "", now(), { kind: meta.kind, file_path: key, file_name: file.name, file_size: file.size, mime: file.type, width: meta.width, height: meta.height, reply_to: meta.replyTo ?? null }));
+    },
+    async sendFile(threadId, file, meta) { return api.insertFile(threadId, file, meta, await api.uploadFile(threadId, file)); },
     async deleteMessage(m) { msgs = msgs.filter((x) => x.id !== m.id); api.emit("messageDeleted", m.id); },
     async reads() { return reads; },
     async markRead(threadId) { const r = { user_id: "me", thread_id: threadId, read_at: now() }; reads = reads.filter((x) => !(x.user_id === "me" && x.thread_id === threadId)).concat(r); },

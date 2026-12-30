@@ -1,6 +1,6 @@
 // Duet — 화면과 동작
-import { APP_NAME, TAB_TITLE } from "./config.js?v=15";
-import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=15";
+import { APP_NAME, TAB_TITLE } from "./config.js?v=18";
+import { supabaseBackend, demoBackend, isDemo, MAX_FILE } from "./data.js?v=18";
 
 const $ = (id) => document.getElementById(id);
 const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -281,18 +281,21 @@ function renderMessages(forceBottom = false) {
   }
   let prev = null;
   const lastMine = [...S.msgs].reverse().find((m) => isMine(m) && !m.pending);
-  for (const m of S.msgs) {
+  const lastMsg = S.msgs[S.msgs.length - 1];
+  for (const item of groupMsgs(S.msgs)) {
+    const ms = item.album ?? [item.m];
+    const m = ms[0], end = ms[ms.length - 1];
     const at = new Date(m.created_at);
     const newDay = !prev || new Date(prev.created_at).toDateString() !== at.toDateString();
     if (newDay) frag.append(h("div", { class: "day", text: fmtDay(at) }));
     const first = newDay || prev.sender !== m.sender || at - new Date(prev.created_at) > 5 * 60000;
-    frag.append(messageEl(m, first, at));
-    if (m === lastMine && m === S.msgs[S.msgs.length - 1]) {
+    frag.append(item.album ? albumEl(ms, first, at) : messageEl(m, first, at));
+    if (ms.includes(lastMine) && end === lastMsg) {
       const fr = readOf(S.api.friend?.id, S.current);
-      const read = fr && Date.parse(fr) >= Date.parse(m.created_at) - 500;
+      const read = fr && Date.parse(fr) >= Date.parse(end.created_at) - 500;
       frag.append(h("div", { class: `receipt ${read ? "read" : ""}`, text: read ? "읽음" : "전송됨" }));
     }
-    prev = m;
+    prev = end;
   }
   el.messages.replaceChildren(frag);
   if (stick) { toBottom(); requestAnimationFrame(toBottom); }
@@ -322,7 +325,7 @@ function renderReplyBar() {
     h("button", { type: "button", class: "chip-x rb-x", "aria-label": "답장 취소", text: "✕", onclick: cancelReply }));
 }
 function jumpTo(id) {
-  const node = el.messages.querySelector(`.msg[data-id="${id}"]`);
+  const node = el.messages.querySelector(`.msg[data-ids~="${id}"]`);
   if (!node) return toast("이전 메시지예요. 위로 스크롤하면 볼 수 있어요");
   node.scrollIntoView({ block: "center", behavior: "smooth" });
   node.classList.remove("flash"); void node.offsetWidth; node.classList.add("flash");
@@ -342,21 +345,95 @@ function quoteEl(m) {
   return q;
 }
 
+// ───────────────────────── 사진 묶음 (카톡처럼) ─────────────────────────
+// 같은 사람이 1분 안에 이어서 보낸 사진들은 한 묶음으로 보여 줘요 (최대 30장)
+const ALBUM_GAP = 60 * 1000, ALBUM_MAX = 30;
+const albumOf = (m) => m.album ?? m.file_path?.match(/(?:^|\/|:)(al[0-9a-z]{6,})-/)?.[1] ?? null;
+function groupMsgs(list) {
+  const out = [];
+  for (const m of list) {
+    const last = out[out.length - 1];
+    const prevM = last && (last.album ? last.album[last.album.length - 1] : last.m);
+    const a = albumOf(m), b = prevM && albumOf(prevM);
+    // 함께 보낸 표시가 있으면 그걸로, 예전 사진(표시 없음)은 1분 안에 이어 보낸 것끼리 묶어요
+    const together = a || b ? a === b : prevM && Math.abs(Date.parse(m.created_at) - Date.parse(prevM.created_at)) <= ALBUM_GAP;
+    const joins = prevM && m.kind === "image" && prevM.kind === "image" && m.sender === prevM.sender
+      && !m.reply_to && !m.body && !prevM.body && !m.failed && !prevM.failed && together
+      && new Date(m.created_at).toDateString() === new Date(prevM.created_at).toDateString()
+      && (!last.album || last.album.length < ALBUM_MAX);
+    if (joins) { if (last.album) last.album.push(m); else out[out.length - 1] = { album: [prevM, m] }; }
+    else out.push({ m });
+  }
+  return out;
+}
+function msgHead(node, m, first, at) {
+  if (first) node.append(h("div", { class: "msg-head" }, h("span", { class: "msg-name", text: nick(person(m.sender)) }), h("span", { class: "msg-time", text: fmtTime(at) })));
+  else node.append(h("span", { class: "side-time", text: fmtTime(at).replace(/^(오전|오후)\s*/, "") }));
+}
+function touchTools(node) {
+  if (isTouch) node.addEventListener("click", (e) => {
+    if (e.target.closest("a, .photo, .file-card, .album-cell, .msg-tools, .quote")) return;
+    const open = !node.classList.contains("tools-open");
+    qa(".msg.tools-open", el.messages).forEach((n) => n.classList.remove("tools-open"));
+    node.classList.toggle("tools-open", open);
+  });
+}
+function imgSrc(img, m) {
+  if (m.localUrl) img.src = m.localUrl;
+  else S.api.fileUrl(m.file_path).then((u) => (img.src = u)).catch(() => {});
+}
+function albumEl(ms, first, at) {
+  const mine = isMine(ms[0]);
+  const pending = ms.some((x) => x.pending);
+  const node = h("div", { class: `msg ${mine ? "mine" : "theirs"} ${first ? "first" : ""} ${pending ? "pending" : ""}`, "data-id": ms[0].id, "data-ids": ms.map((x) => x.id).join(" ") });
+  msgHead(node, ms[0], first, at);
+  if (ms[0].reply_to) node.append(quoteEl(ms[0]));
+  // 6칸 격자: 한 줄에 3장(2칸씩), 남는 줄은 2장(3칸씩) 또는 1장(6칸). 4장은 2×2.
+  const n = ms.length;
+  const spans = ms.map((_, i) => {
+    if (n === 2 || n === 4) return 3;
+    const rem = n % 3, lastRowStart = n - (rem || 3);
+    if (i >= lastRowStart && rem === 2) return 3;
+    if (i >= lastRowStart && rem === 1) return 6;
+    return 2;
+  });
+  const grid = h("div", { class: "album" }, ...ms.map((m, i) => {
+    const img = h("img", { alt: m.file_name || "사진", loading: "lazy" });
+    img.addEventListener("load", () => { if (S.stickUntil > Date.now()) toBottom(); });
+    imgSrc(img, m);
+    return h("button", { type: "button", class: `album-cell s${spans[i]}`, onclick: () => openLightbox(ms, i) }, img);
+  }));
+  node.append(grid, h("div", { class: "album-count", text: `사진 ${n}장` }));
+  if (!pending) {
+    const tools = h("div", { class: "msg-tools" });
+    tools.append(h("button", { onclick: () => startReply(ms[0]), text: "답장" }));
+    tools.append(h("button", { onclick: () => downloadAll(ms), text: "모두 저장" }));
+    if (mine) tools.append(h("button", { class: "danger", onclick: () => deleteAlbum(ms), text: "삭제" }));
+    node.append(tools);
+    touchTools(node);
+  }
+  return node;
+}
+async function downloadAll(ms) { for (const m of ms) { await download(m); await new Promise((r) => setTimeout(r, 350)); } }
+async function deleteAlbum(ms) {
+  if (!(await confirmBox(`사진 ${ms.length}장을 삭제할까요?`, `${nick(S.api.friend) || "친구"}에게서도 사라지고, 되돌릴 수 없어요.`, "삭제"))) return;
+  try { for (const m of ms) { await S.api.deleteMessage(m); } const ids = new Set(ms.map((m) => m.id)); S.msgs = S.msgs.filter((x) => !ids.has(x.id)); renderMessages(); }
+  catch { toast("일부를 삭제하지 못했어요"); }
+}
+
 function messageEl(m, first, at) {
   const mine = isMine(m);
   const p = person(m.sender);
-  const node = h("div", { class: `msg ${mine ? "mine" : "theirs"} ${first ? "first" : ""} ${m.pending ? "pending" : ""} ${m.failed ? "failed" : ""}`, "data-id": m.id });
-  if (first) node.append(h("div", { class: "msg-head" }, h("span", { class: "msg-name", text: nick(p) }), h("span", { class: "msg-time", text: fmtTime(at) })));
-  else node.append(h("span", { class: "side-time", text: fmtTime(at).replace(/^(오전|오후)\s*/, "") }));
+  const node = h("div", { class: `msg ${mine ? "mine" : "theirs"} ${first ? "first" : ""} ${m.pending ? "pending" : ""} ${m.failed ? "failed" : ""}`, "data-id": m.id, "data-ids": String(m.id) });
+  msgHead(node, m, first, at);
 
   if (m.reply_to) node.append(quoteEl(m));
 
   if (m.kind === "image") {
     const img = h("img", { alt: m.file_name || "사진", width: m.width || undefined, height: m.height || undefined });
     img.addEventListener("load", () => { if (S.stickUntil > Date.now()) toBottom(); });
-    if (m.localUrl) img.src = m.localUrl;
-    else S.api.fileUrl(m.file_path).then((u) => (img.src = u)).catch(() => {});
-    node.append(h("button", { class: "photo", onclick: () => openLightbox(m, img.src) }, img));
+    imgSrc(img, m);
+    node.append(h("button", { class: "photo", onclick: () => openLightbox([m], 0) }, img));
   } else if (m.kind === "file") {
     node.append(h("button", { class: "file-card", onclick: () => download(m) },
       h("span", { class: "file-ext", text: extLabel(m.file_name) }),
@@ -373,12 +450,7 @@ function messageEl(m, first, at) {
     if (m.kind !== "text") tools.append(h("button", { onclick: () => download(m), text: "저장" }));
     if (mine) tools.append(h("button", { class: "danger", onclick: () => deleteMessage(m), text: "삭제" }));
     node.append(tools);
-    if (isTouch) node.addEventListener("click", (e) => {
-      if (e.target.closest("a, .photo, .file-card, .msg-tools")) return;
-      const open = !node.classList.contains("tools-open");
-      qa(".msg.tools-open", el.messages).forEach((n) => n.classList.remove("tools-open"));
-      node.classList.toggle("tools-open", open);
-    });
+    touchTools(node);
   }
   return node;
 }
@@ -437,16 +509,31 @@ el.scroller.addEventListener("scroll", async () => {
 });
 
 // 라이트박스
-function openLightbox(m, src) {
+// 사진 크게 보기: 묶음이면 ‹ › 버튼, 방향키, 옆으로 밀기로 넘겨요
+const LB = { list: [], i: 0 };
+function openLightbox(list, i) { LB.list = list; LB.i = i; drawLightbox(); el.lightbox.hidden = false; }
+function lbStep(d) { const n = LB.list.length; if (n < 2) return; LB.i = (LB.i + d + n) % n; drawLightbox(); }
+function drawLightbox() {
+  const m = LB.list[LB.i], n = LB.list.length;
+  const img = h("img", { alt: m.file_name || "" });
+  imgSrc(img, m);
+  const nav = (d, label, cls) => h("button", { class: `lb-nav ${cls}`, "aria-label": label, onclick: (e) => { e.stopPropagation(); lbStep(d); }, text: d < 0 ? "‹" : "›" });
   el.lightbox.replaceChildren(
-    h("img", { src, alt: m.file_name || "" }),
+    ...(n > 1 ? [nav(-1, "이전 사진", "prev"), nav(1, "다음 사진", "next")] : []),
+    img,
     h("div", { class: "lb-bar" },
+      n > 1 ? h("span", { class: "lb-count", text: `${LB.i + 1} / ${n}` }) : null,
       h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); download(m); }, text: "저장" }),
       h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); copyImage(m); }, text: "복사" }),
       h("button", { class: "btn", onclick: () => (el.lightbox.hidden = true), text: "닫기" })));
-  el.lightbox.hidden = false;
 }
 el.lightbox.onclick = (e) => { if (e.target === el.lightbox) el.lightbox.hidden = true; };
+let lbX = null;
+el.lightbox.addEventListener("touchstart", (e) => (lbX = e.touches[0].clientX), { passive: true });
+el.lightbox.addEventListener("touchend", (e) => {
+  if (lbX == null) return; const dx = e.changedTouches[0].clientX - lbX; lbX = null;
+  if (Math.abs(dx) > 50) lbStep(dx < 0 ? 1 : -1);
+});
 
 // ───────────────────────── 보내기 / 첨부 ─────────────────────────
 function autosize() {
@@ -531,13 +618,23 @@ el.composer.addEventListener("submit", async (e) => {
   let replyTo = S.replyTo?.id ?? null;
   cancelReply();
 
-  for (const p of files) {
+  // 사진·파일은 한꺼번에 화면에 띄우고, 동시에 올린 뒤, 고른 순서대로 기록해요
+  const albumKey = files.filter((p) => p.kind === "image").length > 1 ? "al" + Math.random().toString(36).slice(2, 10) : null;
+  const temps = files.map((p) => {
     const rt = text.trim() ? null : replyTo; if (rt) replyTo = null;
     p.replyTo = rt;
-    const t = { id: "tmp" + tmp++, thread_id: thread, sender: S.api.me.id, kind: p.kind, reply_to: rt, file_name: p.file.name, file_size: p.file.size, width: p.width, height: p.height, localUrl: p.url, created_at: new Date().toISOString(), pending: true };
-    S.msgs.push(t); renderMessages(true);
+    const t = { id: "tmp" + tmp++, thread_id: thread, sender: S.api.me.id, kind: p.kind, reply_to: rt, file_name: p.file.name, file_size: p.file.size, width: p.width, height: p.height, localUrl: p.url, created_at: new Date().toISOString(), pending: true, album: p.kind === "image" ? albumKey : null };
+    S.msgs.push(t);
+    return t;
+  });
+  if (temps.length) renderMessages(true);
+  const uploads = files.map((p) => S.api.uploadFile(thread, p.file, p.kind === "image" ? albumKey : null).then((path) => ({ path }), (err) => ({ err })));
+  for (let i = 0; i < files.length; i++) {
+    const p = files[i], t = temps[i];
+    const u = await uploads[i];
     try {
-      const real = await S.api.sendFile(thread, p.file, p);
+      if (u.err) throw u.err;
+      const real = await S.api.insertFile(thread, p.file, p, u.path);
       S.msgs = S.msgs.filter((x) => x !== t);
       if (!S.msgs.some((x) => x.id === real.id)) upsertMsg({ ...real, localUrl: p.url }); else renderMessages();
     } catch (err) { console.error(err); t.pending = false; t.failed = true; renderMessages(); }
@@ -766,6 +863,7 @@ async function squareAvatar(file) {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !el.lightbox.hidden) el.lightbox.hidden = true;
+  if (!el.lightbox.hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbStep(e.key === "ArrowLeft" ? -1 : 1);
 });
 
 // ───────────────────────── 로그인 · 시작 ─────────────────────────

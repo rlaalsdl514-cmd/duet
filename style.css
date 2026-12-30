@@ -377,3 +377,18 @@ input.field:focus, textarea.field:focus, .login-card input:focus { border-color:
 .fs-preview { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
 .fs-preview .msg-name { display: block; margin-bottom: 2px; }
 .fs-preview .msg-body { line-height: 1.6; }
+
+/* 사진 묶음 */
+.album { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; width: min(264px, 100%); margin: 6px 0 2px; border-radius: 10px; overflow: hidden; }
+.album-cell { padding: 0; border: 0; background: var(--surface); cursor: zoom-in; aspect-ratio: 1; overflow: hidden; }
+.album-cell.s2 { grid-column: span 2; }
+.album-cell.s3 { grid-column: span 3; }
+.album-cell.s6 { grid-column: span 6; aspect-ratio: 2 / 1; }
+.album-cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.album-count { font-size: 11.5px; color: var(--faint); margin-bottom: 2px; }
+.lb-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 34px; line-height: 1; cursor: pointer; }
+.lb-nav:hover { background: rgba(255, 255, 255, .16); }
+.lb-nav.prev { left: 16px; }
+.lb-nav.next { right: 16px; }
+.lb-count { align-self: center; color: var(--text-2); font-size: 13px; margin-right: 6px; }
+@media (max-width: 760px) { .album { width: min(228px, 100%); } .lb-nav { width: 36px; height: 52px; font-size: 28px; } .lb-nav.prev { left: 6px; } .lb-nav.next { right: 6px; } }
